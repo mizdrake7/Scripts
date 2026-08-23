@@ -63,12 +63,19 @@ ZIP_NAME="AirStorm-Nethunter-OSS-$(date +%Y%m%d-%H%M).zip"
 
 cd "$ROOT_DIR"
 
+BUILD_START=$(date +%s)
+
 echo "Building Kernel ..."
 SKIP_DEFCONFIG=1 \
 SKIP_MRPROPER=1 \
 BUILD_CONFIG=kernel-5.15/build.config.mtk.aarch64.mgk \
 OUT_DIR=$ROOT_DIR/out/android13-5.15 \
 build/build.sh 2>&1 | tee build.log
+
+BUILD_END=$(date +%s)
+BUILD_TIME=$((BUILD_END - BUILD_START))
+BUILD_MIN=$((BUILD_TIME / 60))
+BUILD_SEC=$((BUILD_TIME % 60))
 
 echo "Preparing AnyKernel3 zip..."
 if [ ! -d "$AK3_DIR" ]; then
@@ -99,6 +106,7 @@ fi
 
 echo
 echo "Build complete."
+echo "Build completed in ${BUILD_MIN} minutes ${BUILD_SEC} seconds."
 echo "ZIP: $AK3_DIR/$ZIP_NAME"
 echo "URL: $UPLOAD_URL"
 echo
