@@ -80,7 +80,7 @@ BUILD_SEC=$((BUILD_TIME % 60))
 echo "Preparing AnyKernel3 zip..."
 if [ ! -d "$AK3_DIR" ]; then
     git clone \
-        https://github.com/Koushikdey2003/AnyKernel3 \
+        https://github.com/mizdrake7/AnyKernel3 \
         -b air \
         --depth=1 \
         "$AK3_DIR"
