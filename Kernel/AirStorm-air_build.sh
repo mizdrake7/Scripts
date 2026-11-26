@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -e
+set -eo pipefail
 
 export TZ=Asia/Kolkata
 export KBUILD_BUILD_USER=MAdMiZ
@@ -15,16 +15,29 @@ KERNEL_DIR="$ROOT_DIR/kernel-5.15"
 TC_DIR="$SCRIPT_DIR/tc/zyc_clang"
 export HERMETIC_TOOLCHAIN=0
 
-# Patch with latest KernelSU-Next
-if [ ! -d "$KERNEL_DIR/KernelSU-Next" ]; then
-    echo "Applying latest KernelSU-Next patch..."
-    cd "$KERNEL_DIR"
-    curl -LSs \
-    https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh \
-    | bash -
+# Ensure KernelSU-Next is initialized and linked
+if [ ! -f "$KERNEL_DIR/KernelSU-Next/kernel/Makefile" ]; then
+    echo "Initializing KernelSU-Next..."
+    if [ -f "$KERNEL_DIR/.gitmodules" ] && grep -q "KernelSU-Next" "$KERNEL_DIR/.gitmodules"; then
+        git -C "$KERNEL_DIR" submodule update --init --recursive KernelSU-Next
+    else
+        rm -rf "$KERNEL_DIR/KernelSU-Next"
+        (
+            cd "$KERNEL_DIR"
+            curl -LSs \
+                https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh \
+                | bash -
+        )
+    fi
+fi
 
-else
-    echo "KernelSU-Next patch failed or already exists, skipping."
+if [ ! -f "$KERNEL_DIR/KernelSU-Next/kernel/Makefile" ]; then
+    echo "ERROR: KernelSU-Next/kernel/Makefile not found!"
+    exit 1
+fi
+
+if [ ! -e "$KERNEL_DIR/drivers/kernelsu/Makefile" ]; then
+    ln -sfn ../KernelSU-Next/kernel "$KERNEL_DIR/drivers/kernelsu"
 fi
 
 if [ ! -x "$TC_DIR/bin/clang" ] && [ ! -x "$TC_DIR/bin/clang-14" ]; then
@@ -54,7 +67,8 @@ export OBJCOPY="$TC_DIR/bin/llvm-objcopy"
 export OBJDUMP="$TC_DIR/bin/llvm-objdump"
 
 echo "Clang Compiler: $CC"
-"$CC" --version | head -1
+CC_VER="$("$CC" --version)"
+echo "${CC_VER%%$'\n'*}"
 
 DIST_DIR="$ROOT_DIR/out/android13-5.15/dist"
 AK3_DIR="$ROOT_DIR/AnyKernel3"
@@ -66,11 +80,9 @@ cd "$ROOT_DIR"
 BUILD_START=$(date +%s)
 
 echo "Building Kernel ..."
-SKIP_DEFCONFIG=1 \
-SKIP_MRPROPER=1 \
 BUILD_CONFIG=kernel-5.15/build.config.mtk.aarch64.mgk \
-OUT_DIR=$ROOT_DIR/out/android13-5.15 \
-build/build.sh 2>&1 | tee build.log
+OUT_DIR="$ROOT_DIR/out/android13-5.15" \
+build/build.sh 2>&1 | tee "$ROOT_DIR/build.log"
 
 BUILD_END=$(date +%s)
 BUILD_TIME=$((BUILD_END - BUILD_START))
@@ -78,7 +90,8 @@ BUILD_MIN=$((BUILD_TIME / 60))
 BUILD_SEC=$((BUILD_TIME % 60))
 
 echo "Preparing AnyKernel3 zip..."
-if [ ! -d "$AK3_DIR" ]; then
+if [ ! -f "$AK3_DIR/anykernel.sh" ]; then
+    rm -rf "$AK3_DIR"
     git clone \
         https://github.com/mizdrake7/AnyKernel3 \
         -b air \
